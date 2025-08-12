@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EDP Wheel — Single‑File Offline Demo</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#111830; --panel2:#0f152a; --ink:#e6edf6; --muted:#90a3b3; --line:#22304f;
+    --red:#ef4444; --orange:#f97316; --green:#22c55e; --cyan:#06b6d4; --violet:#a855f7; --amber:#eab308; --slate:#94a3b8; --slate-d:#475569;
+    --accent:#6ee7b7; --rose:#fb7185; --sky:#38bdf8; --vio:#8b5cf6; --emerald:#10b981; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0; font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial;
+       background:linear-gradient(180deg,#0a1022 0%, #080d1a 100%); color:var(--ink)}
+  .wrap{max-width:1200px;margin:0 auto;padding:20px}
+  .grid{display:grid;gap:16px}
+  @media(min-width:1000px){.grid{grid-template-columns:2fr 1fr}}
+  .card{background:linear-gradient(180deg,var(--panel) 0%, var(--panel2) 100%); border:1px solid #1c2542; border-radius:16px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .row{display:flex;gap:8px;align-items:center}
+  .row.center{justify-content:center}
+  .pill{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #213052;border-radius:999px;background:#0b132a;color:#d6e2f0;font-size:12px}
+  .dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+  button, select, input[type=range]{appearance:none}
+  button{padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);cursor:pointer;color:#e8f0fb;background:#1a2445}
+  button:hover{filter:brightness(1.1)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .btn-green{background:#0d3f33;border-color:#2dd4bf}
+  .btn-sky{background:#0b2d46;border-color:#7dd3fc}
+  .btn-amber{background:#3a2c07;border-color:#facc15}
+  .btn-violet{background:#26134a;border-color:#c4b5fd}
+  .btn-rose{background:#3d0f1a;border-color:#fecdd3}
+  .btn-gray{background:#1f273f;border-color:#475569}
+  .toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+  .toolbar .wide{grid-column:span 3}
+  .panel-title{font-weight:700;letter-spacing:.2px}
+  .muted{color:var(--muted);font-size:12px}
+  .log{height:190px;overflow:auto;background:#0a1226;border:1px solid #1e2a49;border-radius:10px;padding:8px;color:#d2dcec;font-size:12px;white-space:pre-wrap}
+  .stat{font-variant-numeric:tabular-nums}
+
+  /* Canvas area */
+  .stage{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:14px;border:1px solid #1a2443;background:radial-gradient(1200px 800px at 50% -10%, rgba(80,120,255,.08), transparent), linear-gradient(180deg,#0d1630,#0a0f22)}
+  svg{width:100%;height:100%}
+  .fadein{animation:fade .6s ease-out both}
+  @keyframes fade{from{opacity:0;transform:scale(0.98)}to{opacity:1;transform:scale(1)}}
+  .kpi{fill:#020617;stroke:#1f2937}
+  .center-text{text-anchor:middle}
+  .slider{width:100%}
+  .slider::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#e2e8f0;border:2px solid #0f172a;margin-top:-5px}
+  .slider::-webkit-slider-runnable-track{height:4px;border-radius:6px;background:#223352}
+  select{width:100%;background:#0a1226;border:1px solid #1e2a49;border-radius:10px;padding:8px;color:#e6edf6}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="grid">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="row">
+            <div style="width:42px;height:42px;border-radius:12px;border:1px solid #2b355a;background:#121a34;display:grid;place-items:center">⚡</div>
+            <div style="margin-left:10px">
+              <div style="font-size:18px;font-weight:700">EDP Wheel — Endpoint Trajectory</div>
+              <div class="muted">“You supply only the endpoint; the system finds the path.”</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="pill"><span class="dot" style="background:#ef4444"></span>Invaders</div>
+            <div class="pill"><span class="dot" style="background:#f97316"></span>Occupiers</div>
+            <div class="pill"><span class="dot" style="background:#22c55e"></span>Slaves</div>
+            <div class="pill"><span class="dot" style="background:#06b6d4"></span>Tyrants</div>
+            <div class="pill"><span class="dot" style="background:#a855f7"></span>Anarchists</div>
+            <div class="pill"><span class="dot" style="background:#eab308"></span>Settlers</div>
+          </div>
+        </div>
+
+        <div class="stage">
+          <svg viewBox="-350 -260 700 520" id="wheel"></svg>
+        </div>
+
+        <div class="toolbar">
+          <button id="solve" class="btn-green">Solve Route</button>
+          <button id="play" class="btn-sky" disabled>Play Steps</button>
+          <button id="pause" class="btn-gray" disabled>Pause</button>
+          <button id="stepBack" class="btn-gray" disabled>Step ◀</button>
+          <button id="stepFwd" class="btn-gray" disabled>Step ▶</button>
+          <button id="random" class="btn-violet">Randomize Start</button>
+          <button id="goal" class="btn-amber">Set To Endpoint</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="panel-title">Endpoint (declarative)</div>
+        <pre id="endpointJSON" class="muted" style="background:#0a1226;border:1px solid #1e2a49;border-radius:10px;padding:12px;overflow:auto"></pre>
+        <hr style="border:none;border-top:1px solid #1e2a49;margin:14px 0" />
+        <div class="panel-title">Intervention — Free the Slaves</div>
+        <div class="muted" style="margin:6px 0 10px">Outcome probabilities</div>
+        <div>
+          <div class="row" style="justify-content:space-between"><span>Die off</span><span id="pDie" class="stat">15%</span></div>
+          <input id="sDie" class="slider" type="range" min="0" max="100" value="15"/>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between"><span>Become autonomous</span><span id="pAuto" class="stat">55%</span></div>
+          <input id="sAuto" class="slider" type="range" min="0" max="100" value="55"/>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between"><span>Find a new master</span><span id="pNew" class="stat">30%</span></div>
+          <input id="sNew" class="slider" type="range" min="0" max="100" value="30"/>
+        </div>
+        <div style="margin-top:8px">
+          <div class="muted" style="margin-bottom:6px">New master target</div>
+          <select id="newMaster">
+            <option>Occupiers</option>
+            <option>Tyrants</option>
+            <option>Settlers</option>
+            <option>Invaders</option>
+          </select>
+        </div>
+        <button id="free" class="btn-rose" style="margin-top:10px;width:100%">Free the Slaves</button>
+        <hr style="border:none;border-top:1px solid #1e2a49;margin:14px 0" />
+        <div class="panel-title">Activity Log</div>
+        <div id="log" class="log">No events yet. Generate a route or run an intervention.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ---- Data & Geometry ----
+const ROLES = [
+  { key: 'Invaders', color: '#ef4444' },
+  { key: 'Occupiers', color: '#f97316' },
+  { key: 'Slaves', color: '#22c55e' },
+  { key: 'Tyrants', color: '#06b6d4' },
+  { key: 'Anarchists', color: '#a855f7' },
+  { key: 'Settlers', color: '#eab308' },
+  { key: 'Autonomous', color: '#94a3b8' },
+  { key: 'Extinct', color: '#475569' },
+];
+const ENDPOINT = {
+  edges: [
+    { from: 'Invaders', to: 'Occupiers', label: '(x,y)' },
+    { from: 'Slaves', to: 'Tyrants', label: '(a,b,c,d)' },
+    { from: 'Anarchists', to: 'Settlers', label: '(e,f)' },
+  ],
+};
+
+const CENTER = { x: 0, y: 0 };
+const RADIUS = 190;
+const RING = 240;
+const NODE_R = 26;
+
+function slot(i, n, radius) {
+  const angle = (i / n) * Math.PI * 2 - Math.PI / 2; // start at top
+  return { x: CENTER.x + radius * Math.cos(angle), y: CENTER.y + radius * Math.sin(angle), angle };
+}
+
+const positions = new Map();
+ROLES.forEach((r, i) => positions.set(r.key, { ...slot(i, ROLES.length, RADIUS), color: r.color }));
+
+// ---- State ----
+let state = randomStart();
+let route = [];
+let step = 0;
+let playing = false;
+let playTimer = null;
+
+let probs = { die: 0.15, autonomous: 0.55, newmaster: 0.30 };
+let newMaster = 'Occupiers';
+
+// ---- Utilities ----
+function log(line){
+  const el = document.getElementById('log');
+  if(el.textContent.startsWith('No events')) el.textContent = '';
+  el.textContent += (el.textContent? '\n' : '') + line;
+  el.scrollTop = el.scrollHeight;
+}
+
+function normalizeEdges(edges){
+  return edges.map(e => `${e.from}→${e.to}`).sort().join('|');
+}
+
+function randomStart(){
+  const choices = [ ['Invaders','Occupiers'], ['Slaves','Tyrants'], ['Anarchists','Settlers'] ];
+  const edges = [];
+  choices.forEach(([a,b]) => {
+    const correct = Math.random() > 0.5;
+    edges.push({ from:a, to: correct ? b : a, label: correct ? '' : 'miswired' });
+  });
+  if(Math.random()>0.5) edges.push({ from:'Invaders', to:'Tyrants', label:'spurious' });
+  return { edges };
+}
+
+function planTrajectory(start, endpoint){
+  const steps = [ JSON.parse(JSON.stringify(start)) ];
+  let cur = JSON.parse(JSON.stringify(start));
+  const goalEdges = new Set(endpoint.edges.map(e=>`${e.from}→${e.to}`));
+  // Remove non-goal edges
+  cur.edges.filter(e=>!goalEdges.has(`${e.from}→${e.to}`)).forEach(bad=>{
+    cur = { edges: cur.edges.filter(e=>e!==bad) };
+    steps.push(JSON.parse(JSON.stringify(cur)));
+  });
+  // Ensure each goal edge exists (replace conflicting from)
+  endpoint.edges.forEach(g=>{
+    const key = `${g.from}→${g.to}`;
+    const present = cur.edges.some(e=>`${e.from}→${e.to}`===key);
+    if(!present){
+      cur = { edges: cur.edges.filter(e=>e.from!==g.from) };
+      cur.edges.push({ from:g.from, to:g.to, label:g.label || '' });
+      steps.push(JSON.parse(JSON.stringify(cur)));
+    }
+  });
+  return steps;
+}
+
+function intervene_freeSlaves(state, outcome, newMaster){
+  const filtered = state.edges.filter(e=>!(e.from==='Slaves' && e.to==='Tyrants'));
+  if(outcome==='die') filtered.push({ from:'Slaves', to:'Extinct', label:'✝' });
+  else if(outcome==='autonomous') filtered.push({ from:'Slaves', to:'Autonomous', label:'↯' });
+  else if(outcome==='newmaster') filtered.push({ from:'Slaves', to:newMaster||'Settlers', label:'≺ new master ≻' });
+  return { edges: filtered };
+}
+
+function pickOutcome(p){
+  const r = Math.random();
+  if(r < p.die) return 'die';
+  if(r < p.die + p.autonomous) return 'autonomous';
+  return 'newmaster';
+}
+
+function satisfiedMetric(cur){
+  const curSet = new Set(cur.edges.map(e=>`${e.from}→${e.to}`));
+  const goalSet = new Set(ENDPOINT.edges.map(e=>`${e.from}→${e.to}`));
+  let hit=0; goalSet.forEach(g=>curSet.has(g)&&hit++);
+  const total=goalSet.size; const pct=Math.round((hit/total)*100);
+  return {hit,total,pct};
+}
+
+// ---- Rendering ----
+const svg = document.getElementById('wheel');
+
+function curvePath(p1,p2,bend=0.24){
+  const cx=(p1.x+p2.x)/2 + (CENTER.x - (p1.x+p2.x)/2)*bend;
+  const cy=(p1.y+p2.y)/2 + (CENTER.y - (p1.y+p2.y)/2)*bend;
+  return `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`;
+}
+
+function draw(){
+  svg.innerHTML = '';
+  // defs
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  const marker = document.createElementNS('http://www.w3.org/2000/svg','marker');
+  marker.setAttribute('id','arrow'); marker.setAttribute('viewBox','0 0 10 10');
+  marker.setAttribute('refX','10'); marker.setAttribute('refY','5');
+  marker.setAttribute('markerWidth','8'); marker.setAttribute('markerHeight','8');
+  marker.setAttribute('orient','auto-start-reverse');
+  const mpath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  mpath.setAttribute('d','M 0 0 L 10 5 L 0 10 z'); mpath.setAttribute('fill','#94a3b8');
+  marker.appendChild(mpath); defs.appendChild(marker); svg.appendChild(defs);
+
+  // rings
+  const ring1 = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  ring1.setAttribute('cx',0); ring1.setAttribute('cy',0); ring1.setAttribute('r',RADIUS+28);
+  ring1.setAttribute('fill','none'); ring1.setAttribute('stroke','#0f172a'); ring1.setAttribute('stroke-width','32'); svg.appendChild(ring1);
+  const ring2 = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  ring2.setAttribute('cx',0); ring2.setAttribute('cy',0); ring2.setAttribute('r',RADIUS+28);
+  ring2.setAttribute('fill','none'); ring2.setAttribute('stroke','#1f2937'); ring2.setAttribute('stroke-dasharray','6 10'); ring2.setAttribute('stroke-width','2'); svg.appendChild(ring2);
+  const ring3 = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  ring3.setAttribute('cx',0); ring3.setAttribute('cy',0); ring3.setAttribute('r',RADIUS);
+  ring3.setAttribute('fill','none'); ring3.setAttribute('stroke','#1f2937'); ring3.setAttribute('stroke-width','2'); svg.appendChild(ring3);
+
+  // radials
+  for(let i=0;i<ROLES.length;i++){
+    const a = slot(i,ROLES.length,RING);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',0); line.setAttribute('y1',0); line.setAttribute('x2',a.x); line.setAttribute('y2',a.y);
+    line.setAttribute('stroke','#0f172a'); line.setAttribute('stroke-width','2'); svg.appendChild(line);
+  }
+
+  // edges
+  state.edges.forEach((e,idx)=>{
+    const p1 = positions.get(e.from); const p2 = positions.get(e.to);
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', curvePath(p1,p2));
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke', positions.get(e.from).color || '#94a3b8');
+    path.setAttribute('stroke-width','3');
+    path.setAttribute('marker-end','url(#arrow)');
+    path.style.strokeDasharray = '1000';
+    path.style.strokeDashoffset = '1000';
+    path.style.animation = 'dash 0.8s ease forwards';
+    svg.appendChild(path);
+  });
+
+  // nodes
+  ROLES.forEach(r=>{
+    const pos = positions.get(r.key);
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',pos.x); c.setAttribute('cy',pos.y); c.setAttribute('r',NODE_R);
+    c.setAttribute('fill','#0f172a'); c.setAttribute('stroke',r.color); c.setAttribute('stroke-width','3');
+    svg.appendChild(c);
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',pos.x); t.setAttribute('y',pos.y+5); t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-size','12'); t.setAttribute('fill','#e2e8f0'); t.textContent=r.key; svg.appendChild(t);
+  });
+
+  // center KPI
+  const { pct } = satisfiedMetric(state);
+  const kcir = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  kcir.setAttribute('cx',0); kcir.setAttribute('cy',0); kcir.setAttribute('r',34);
+  kcir.setAttribute('fill','#020617'); kcir.setAttribute('stroke','#1f2937'); svg.appendChild(kcir);
+  const kt1 = document.createElementNS('http://www.w3.org/2000/svg','text');
+  kt1.setAttribute('x',0); kt1.setAttribute('y',-2); kt1.setAttribute('class','center-text');
+  kt1.setAttribute('font-size','12'); kt1.setAttribute('fill','#94a3b8'); kt1.textContent='satisfied'; svg.appendChild(kt1);
+  const kt2 = document.createElementNS('http://www.w3.org/2000/svg','text');
+  kt2.setAttribute('x',0); kt2.setAttribute('y',15); kt2.setAttribute('class','center-text');
+  kt2.setAttribute('font-size','18'); kt2.setAttribute('fill','#e2e8f0'); kt2.textContent=pct+'%'; svg.appendChild(kt2);
+}
+
+const style = document.createElement('style');
+style.textContent = `@keyframes dash { to { stroke-dashoffset: 0; } }`;
+document.head.appendChild(style);
+
+// ---- Controls ----
+const endpointJSON = document.getElementById('endpointJSON');
+endpointJSON.textContent = JSON.stringify(ENDPOINT, null, 2);
+
+function updateButtons(){
+  const hasRoute = route.length>0;
+  document.getElementById('play').disabled = !hasRoute;
+  document.getElementById('pause').disabled = !hasRoute;
+  document.getElementById('stepBack').disabled = !hasRoute;
+  document.getElementById('stepFwd').disabled = !hasRoute;
+}
+
+function setStateFromRoute(){
+  if(route.length){ state = route[step]; draw(); }
+}
+
+function startPlay(){
+  if(!route.length) return;
+  playing=true; clearInterval(playTimer);
+  playTimer = setInterval(()=>{
+    if(step >= route.length-1){ stopPlay(); return; }
+    step++; setStateFromRoute();
+  }, 900);
+}
+function stopPlay(){ playing=false; clearInterval(playTimer); }
+
+// Buttons
+ document.getElementById('solve').onclick = ()=>{
+  route = planTrajectory(state, ENDPOINT); step=0; updateButtons();
+  setStateFromRoute(); startPlay();
+  log(`[EDP] planned ${route.length-1} edit(s) to satisfy endpoint mappings.`);
+ };
+ document.getElementById('play').onclick = ()=> startPlay();
+ document.getElementById('pause').onclick = ()=> stopPlay();
+ document.getElementById('stepBack').onclick = ()=>{ if(route.length){ stopPlay(); step=Math.max(0,step-1); setStateFromRoute(); }};
+ document.getElementById('stepFwd').onclick = ()=>{ if(route.length){ stopPlay(); step=Math.min(route.length-1,step+1); setStateFromRoute(); }};
+ document.getElementById('random').onclick = ()=>{
+  stopPlay(); state = randomStart(); route=[]; step=0; draw(); updateButtons(); log('[Init] randomized starting graph.'); };
+ document.getElementById('goal').onclick = ()=>{
+  stopPlay(); state = JSON.parse(JSON.stringify(ENDPOINT)); route=[]; step=0; draw(); updateButtons(); log('[Init] set graph to endpoint state.'); };
+
+ // Intervention controls
+ const sDie = document.getElementById('sDie');
+ const sAuto = document.getElementById('sAuto');
+ const sNew = document.getElementById('sNew');
+ const pDie = document.getElementById('pDie');
+ const pAuto = document.getElementById('pAuto');
+ const pNew = document.getElementById('pNew');
+ const selNew = document.getElementById('newMaster');
+ function refreshPerc(){
+  const total = (+sDie.value)+(+sAuto.value)+(+sNew.value) || 1;
+  probs.die = (+sDie.value)/100; probs.autonomous = (+sAuto.value)/100; probs.newmaster = (+sNew.value)/100;
+  pDie.textContent = Math.round((+sDie.value/total)*100)+'%';
+  pAuto.textContent = Math.round((+sAuto.value/total)*100)+'%';
+  pNew.textContent = Math.round((+sNew.value/total)*100)+'%';
+ }
+ [sDie,sAuto,sNew].forEach(el=>el.addEventListener('input', refreshPerc));
+ selNew.onchange = ()=>{ newMaster = selNew.value; };
+ refreshPerc();
+
+ document.getElementById('free').onclick = ()=>{
+  stopPlay();
+  const total = probs.die + probs.autonomous + probs.newmaster || 1;
+  const outcome = (function(){
+    const r=Math.random();
+    const die = probs.die/total; const auto = probs.autonomous/total;
+    if(r<die) return 'die'; if(r<die+auto) return 'autonomous'; return 'newmaster';
+  })();
+  state = intervene_freeSlaves(state, outcome, newMaster);
+  route=[]; step=0; draw(); updateButtons();
+  const human = outcome==='die' ? 'die off' : outcome==='autonomous' ? 'become autonomous' : `find a new master (${newMaster})`;
+  log(`[Intervene] Freed Slaves → ${human}.`);
+ };
+
+// initial render
+ draw();
+ updateButtons();
+</script>
+</body>
+</html>
